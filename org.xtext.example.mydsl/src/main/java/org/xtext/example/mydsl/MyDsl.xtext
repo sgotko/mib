@@ -1,0 +1,222 @@
+grammar org.xtext.example.mydsl.MyDsl with org.eclipse.xtext.common.Terminals
+
+generate myDsl "http://www.xtext.org/example/mydsl/MyDsl"
+
+Model:
+    modules+=Module*;
+
+Module:
+    moduleName=IDENTIFIER
+    '{' importedModules+=ImportClause* '}'
+    'DEFINITIONS' '::=' 'BEGIN'
+    definitions+=Definition*
+    'END';
+
+ImportClause:
+    'IMPORTS'
+    importedSymbols+=IDENTIFIER (',' importedSymbols+=IDENTIFIER)*
+    'FROM' importedModule=IDENTIFIER;
+
+Definition:
+    type = TypeDefinition |
+    value = ValueDefinition |
+    objectIdentity = ObjectIdentityDefinition |
+    objectType = ObjectTypeDefinition |
+    moduleIdentity = ModuleIdentityDefinition;
+
+// --- Type Definitions ---
+TypeDefinition:
+    name=IDENTIFIER '::=' type=Type;
+
+Type:
+	{Type}
+    builtin = BuiltinType |
+    defined = DefinedType |
+    sequence = SequenceType |
+    sequenceOf = SequenceOfType |
+    choice = ChoiceType |
+    enumeration = EnumeratedType |
+    any = AnyType |
+    tagged = TaggedType |
+    parameterized = ParameterizedType;
+
+BuiltinType:
+    // Existing
+    integer ?= 'INTEGER' |
+    octetString ?= 'OCTET' 'STRING' |
+    objectIdentifier ?= 'OBJECT' 'IDENTIFIER' |
+    boolean ?= 'BOOLEAN' |
+    null ?= 'NULL' |
+    ipAddress ?= 'IpAddress' |
+    counter32 ?= 'Counter32' |
+    gauge32 ?= 'Gauge32' |
+    timeTicks ?= 'TimeTicks' |
+    opaque ?= 'Opaque' |
+    // Strings
+    ia5String ?= 'IA5String' |
+    utf8String ?= 'UTF8String' |
+    numericString ?= 'NumericString' |
+    printableString ?= 'PrintableString' |
+    visibleString ?= 'VisibleString' |
+    bmpString ?= 'BMPString' |
+    universalString ?= 'UniversalString';
+
+DefinedType:
+    name=IDENTIFIER (constraints+=Constraint)*;
+
+SequenceType:
+    'SEQUENCE' '{' components+=SequenceComponent (',' components+=SequenceComponent)* '}';
+
+SequenceOfType:
+    'SEQUENCE' 'OF' elementType=Type;
+
+SequenceComponent:
+    NamedType (optional?='OPTIONAL' | ('DEFAULT' defaultValue=Value))? |
+    // For extensibility: could support components without names in future
+    {SequenceComponent} type = Type;
+
+ChoiceType:
+    'CHOICE' '{' alternatives+=NamedType (',' alternatives+=NamedType)* '}';
+
+EnumeratedType:
+    'ENUMERATED' '{' namedNumbers+=NamedNumber (',' namedNumbers+=NamedNumber)* '}';
+
+NamedNumber:
+    name=IDENTIFIER '(' value=INT ')';
+
+AnyType:
+    'ANY';
+
+TaggedType:
+    '[' class=TagClass? tagNumber=INT ']'
+    implicit?='IMPLICIT'?
+    explicit?='EXPLICIT'?
+    type=Type;
+
+TagClass:
+    'UNIVERSAL' |
+    'APPLICATION' |
+    'PRIVATE';
+
+NamedType:
+    name=IDENTIFIER type=Type (constraints+=Constraint)*;
+
+ParameterizedType:
+    baseType=IDENTIFIER '{' parameters+=Parameter (',' parameters+=Parameter)* '}';
+
+Parameter:
+    type=Type ':' value=Value;
+
+// --- Constraints ---
+Constraint:
+    ValueSetConstraint |
+    SizeConstraint |
+    FromConstraint;
+
+ValueSetConstraint:
+    '(' valueAlternatives+=ValueAlternative ( ( '..' | '|' ) valueAlternatives+=ValueAlternative )* ')';
+
+ValueAlternative:
+    value=INT |
+    namedValue=IDENTIFIER;
+
+SizeConstraint:
+    'SIZE' '(' sizeSpec=SizeSpec ')';
+
+SizeSpec:
+    min=INT ('..' max=INT)?;
+
+FromConstraint:
+    'FROM' '(' fromSpec=FromSpec ')';
+
+FromSpec:
+    lower=QUOTED_CHAR ( '..' upper=QUOTED_CHAR )?;
+
+// --- Value Definitions ---
+ValueDefinition:
+    name=IDENTIFIER '::=' value=Value;
+
+Value:
+    objectIdentifier = ObjectIdentifierValue |
+    integer = IntegerValue |
+    string = StringValue;
+
+IntegerValue:
+    value=INT;
+
+StringValue:
+    value=QUOTED_STRING;
+
+ObjectIdentifierValue:
+    '{' components+=OidComponent+ '}';
+
+OidComponent:
+    (name=IDENTIFIER number=INT?) |
+    number=INT;
+
+// --- SMIv2-specific definitions ---
+ModuleIdentityDefinition:
+    name=IDENTIFIER 'MODULE-IDENTITY'
+    'LAST-UPDATED' lastUpdated=ASN1_DATE_TIME
+    'ORGANIZATION' organization=QUOTED_STRING
+    'CONTACT-INFO' contactInfo=QUOTED_STRING
+    'DESCRIPTION' description=QUOTED_STRING
+    (revisionClauses+=RevisionClause)*
+    '::=' value=Value;
+
+ObjectTypeDefinition:
+    name=IDENTIFIER 'OBJECT-TYPE'
+    ('SYNTAX' syntax=Type)?
+    ('UNITS' units=QUOTED_STRING)?
+    'MAX-ACCESS' maxAccess=MaxAccess
+    'STATUS' status=Status
+    'DESCRIPTION' description=QUOTED_STRING
+    (reference='REFERENCE' ref=QUOTED_STRING)?
+    '::=' value=Value;
+
+ObjectIdentityDefinition:
+    name=IDENTIFIER 'OBJECT' 'IDENTITY'
+    'STATUS' status=Status
+    'DESCRIPTION' description=QUOTED_STRING
+    (reference='REFERENCE' ref=QUOTED_STRING)?
+    '::=' value=Value;
+
+RevisionClause:
+    'REVISION' revisionDate=ASN1_DATE_TIME
+    'DESCRIPTION' description=QUOTED_STRING;
+
+MaxAccess:
+    notAccesible ?= 'not-accessible' |
+    accessibleForNotify ?='accessible-for-notify' |
+    readOnly ?= 'read-only' |
+    readWrite ?= 'read-write' |
+    readCreate ?= 'read-create';
+
+Status:
+    isCurrent ?= 'current' |
+    isDeprecated ?= 'deprecated' |
+    isObsolete ?= 'obsolete';
+
+// --- Terminals ---
+terminal IDENTIFIER:
+    ('a'..'z' | 'A'..'Z') ('a'..'z' | 'A'..'Z' | '0'..'9' | '-' | '_')*;
+
+terminal QUOTED_STRING:
+    '"' ( '\\' ('"'|'\\') | !('\\'|'"') )* '"';
+
+terminal QUOTED_CHAR:
+    '\'' ( '\\' ('\''|'\\') | !('\''|'\\') ) '\'';
+
+terminal fragment DIGIT: ('0'..'9');
+terminal fragment UTC_LETTER: 'Z';
+
+// ASN.1 DateTime: "YYYYMMDDhhmmssZ" or "YYYYMMDDhhmmZ"
+terminal ASN1_DATE_TIME:
+    '"' DIGIT DIGIT DIGIT DIGIT   // YYYY
+        DIGIT DIGIT               // MM
+        DIGIT DIGIT               // DD
+        DIGIT DIGIT               // hh
+        DIGIT DIGIT               // mm
+        (DIGIT DIGIT)?            // ss (optional)
+        UTC_LETTER                // 'Z'
+    '"';
